@@ -186,6 +186,21 @@ function renderTeamSummary(teams: JsonRecord[]): string[] {
   ];
 }
 
+function renderDailyForms(company: JsonRecord): string[] {
+  const forms = settingValue(company, "dailyForms");
+  const teams = settingValue(company, "dailyFormsTeams");
+  const rows = Array.isArray(forms)
+    ? forms.map(recordValue).filter((form): form is JsonRecord => Boolean(form))
+      .map((form) => `${scalar(form.moment)}: ${scalar(form.title ?? form.id)}`)
+    : [];
+  const teamList = Array.isArray(teams) && teams.length > 0 ? teams.map((team) => scalar(team)).join(", ") : "all workers";
+  return [
+    "Daily Forms",
+    `  forms: ${rows.length > 0 ? rows.join(", ") : "none"}  (--daily-forms-json)`,
+    `  asked: ${teamList}  (--daily-forms-teams)`
+  ];
+}
+
 export function renderCompanyOverview(company: JsonRecord, options: { verbose?: boolean } = {}): string {
   const teams = teamItems(company);
   const lines = [
@@ -196,7 +211,9 @@ export function renderCompanyOverview(company: JsonRecord, options: { verbose?: 
     `  email: ${scalar(company.email)}  (--email)`,
     `  teamsConfig: ${teams.length} ${teams.length === 1 ? "team" : "teams"} [read-only]`,
     "",
-    ...renderWritableSettings(company, options)
+    ...renderWritableSettings(company, options),
+    "",
+    ...renderDailyForms(company)
   ];
 
   if (options.verbose) {

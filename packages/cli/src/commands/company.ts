@@ -55,6 +55,8 @@ Use --json or --output yaml to print the raw public API response.
     .option("--workers-web-forms <boolean>", "Workers may fill in forms on the web")
     .option("--workers-allowed-tracking-off <boolean>", "Workers may turn tracking off")
     .option("--auto-checkins <boolean>", "Check people in and out of places automatically")
+    .option("--daily-forms-json <dailyFormsJson>", "Start and end of day forms as a JSON list, for example [{\"id\":\"<form template id>\",\"moment\":\"end\"}]; [] asks for none")
+    .option("--daily-forms-teams <teams>", "Team numbers asked for the daily forms, comma-separated; \"\" asks every worker")
     .addHelpText("after", `
 
 Only provided fields are changed. Boolean values accept true, false, 1, 0, yes, no, on, and off.
@@ -64,6 +66,7 @@ Examples:
   ht company update --api-enabled true
   ht company update --workers-create-jobs false --workers-edit-job false
   ht company update --eta-page-default-show-worker-name true --eta-page-default-show-map false
+  ht company update --daily-forms-json '[{"id":"<form template id>","moment":"end"}]' --daily-forms-teams 1,2
 
 teamsConfig is currently read-only through the public API. Use ht company show --verbose to inspect it.
 `)
@@ -93,9 +96,32 @@ teamsConfig is currently read-only through the public API. Use ht company show -
         workersEditWorkingHours: boolFlag(options.workersEditWorkingHours),
         workersWebForms: boolFlag(options.workersWebForms),
         workersAllowedTrackingOff: boolFlag(options.workersAllowedTrackingOff),
-        autoCheckins: boolFlag(options.autoCheckins)
+        autoCheckins: boolFlag(options.autoCheckins),
+        dailyForms: dailyFormsList(options.dailyFormsJson),
+        dailyFormsTeams: teamNumbers(options.dailyFormsTeams)
       };
       const data = await updateCompanyAction(contextFor(command), body);
       outputCompany(command, data);
     }));
+}
+
+/** The daily forms as a JSON list of {id, moment}; [] asks for none. */
+function dailyFormsList(value: string | undefined): unknown[] | undefined {
+  if (value === undefined) return undefined;
+  const parsed = JSON.parse(value) as unknown;
+  if (!Array.isArray(parsed)) {
+    throw new Error("daily forms must be a JSON list, for example [{\"id\":\"<form template id>\",\"moment\":\"end\"}].");
+  }
+  return parsed;
+}
+
+/** Comma-separated team numbers; "" gives an empty list. */
+function teamNumbers(value: string | undefined): number[] | undefined {
+  if (value === undefined) return undefined;
+  const parts = value.split(",").map((part) => part.trim()).filter((part) => part.length > 0);
+  const numbers = parts.map((part) => Number.parseInt(part, 10));
+  if (numbers.some((number, index) => Number.isNaN(number) || String(number) !== parts[index])) {
+    throw new Error("daily forms teams must be team numbers, comma-separated, for example 1,2.");
+  }
+  return numbers;
 }

@@ -134,6 +134,9 @@ export function registerJobs(program: Command): void {
     .option("--notes <notes>", "Notes the worker sees")
     .option("--contact-json <contactJson>", "Contact as JSON: {\"name\":\"...\",\"phone\":\"...\",\"email\":\"...\"}")
     .option("--custom-fields-json <customFieldsJson>", "Custom fields as a JSON object, for example {\"PO\":\"4711\"}")
+    .option("--required-skills <skills>", "Skills the person must have, comma-separated; replaces them, \"\" removes them")
+    .option("--todo <line...>", "A to-do line the worker ticks in the app; repeatable, replaces the list (lines with the same text keep their tick)")
+    .option("--clear-todos", "Remove the job's to-do list")
     .action((options) => runCommand(async () => {
       const command = jobs.commands.find((entry) => entry.name() === "create")!;
       const context = contextFor(command);
@@ -151,6 +154,8 @@ export function registerJobs(program: Command): void {
         notes: options.notes,
         contact: parseJsonOption(options.contactJson, "contact"),
         customFields: parseJsonOption(options.customFieldsJson, "custom fields"),
+        requiredSkills: skillList(options.requiredSkills),
+        todos: todoList(options.todo, options.clearTodos),
         location: options.lat && options.lng ? {
           lat: Number.parseFloat(options.lat),
           lng: Number.parseFloat(options.lng)
@@ -178,6 +183,9 @@ export function registerJobs(program: Command): void {
     .option("--notes <notes>", "Notes the worker sees")
     .option("--contact-json <contactJson>", "Contact as JSON: {\"name\":\"...\",\"phone\":\"...\",\"email\":\"...\"}")
     .option("--custom-fields-json <customFieldsJson>", "Custom fields as a JSON object, for example {\"PO\":\"4711\"}")
+    .option("--required-skills <skills>", "Skills the person must have, comma-separated; replaces them, \"\" removes them")
+    .option("--todo <line...>", "A to-do line the worker ticks in the app; repeatable, replaces the list (lines with the same text keep their tick)")
+    .option("--clear-todos", "Remove the job's to-do list")
     .action((id, options) => runCommand(async () => {
       const command = jobs.commands.find((entry) => entry.name() === "update")!;
       const body = {
@@ -195,6 +203,8 @@ export function registerJobs(program: Command): void {
         notes: options.notes,
         contact: parseJsonOption(options.contactJson, "contact"),
         customFields: parseJsonOption(options.customFieldsJson, "custom fields"),
+        requiredSkills: skillList(options.requiredSkills),
+        todos: todoList(options.todo, options.clearTodos),
         location: options.lat && options.lng ? {
           lat: Number.parseFloat(options.lat),
           lng: Number.parseFloat(options.lng)
@@ -286,4 +296,19 @@ export function registerJobs(program: Command): void {
       const data = await runBulkAction(contextFor(command), "jobs", "sync", options);
       outputBulkReport(command, data);
     }));
+}
+
+/** Comma-separated skill names as a list; "" gives an empty list, which removes them. */
+export function skillList(value: string | undefined): string[] | undefined {
+  if (value === undefined) return undefined;
+  return value.split(",").map((name) => name.trim()).filter((name) => name.length > 0);
+}
+
+/** The to-do lines to send: the given lines, an empty list to remove them, or nothing to keep them. */
+function todoList(lines: string[] | undefined, clear: boolean | undefined): string[] | undefined {
+  if (clear && lines?.length) {
+    throw new Error("Use either --todo or --clear-todos, not both.");
+  }
+  if (clear) return [];
+  return lines?.length ? lines : undefined;
 }

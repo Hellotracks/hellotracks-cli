@@ -7,6 +7,9 @@
 - Core: `serviceContext` runs the actions with a key the calling program holds, without reading this machine's
   profiles, keychain or environment, and the `issue…KeyAction`s hand back a new key without saving it. The MCP server
   uses both. Date words can follow a company's time zone (`resolveDateWord(value, now, timeZone)`).
+- `jobs create|update --required-skills`, `--todo` and `--clear-todos`, `members create|update --skills`, and
+  `company update --daily-forms-json` and `--daily-forms-teams`. `members get` shows the skills and `company show`
+  the daily forms. To-dos need a runtime newer than 4.2.2.150.
 
 ### Changed
 

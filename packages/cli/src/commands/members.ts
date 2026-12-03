@@ -11,6 +11,7 @@ import { bulkColumnRows, getBulkTemplate, renderBulkCsvTemplate } from "@hellotr
 import { promptSecret } from "@hellotracks/ht-core/ui/tty.js";
 import { outputBulkReport, outputData, promptIfMissing, runCommand, formatListTable, confirmDangerous, contextFor, maybeWarn } from "@hellotracks/ht-core/commands/support.js";
 import { renderMemberOverview } from "./member-presenter.js";
+import { skillList } from "./jobs.js";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -191,6 +192,7 @@ function addMemberMutationOptions(command: Command): Command {
     .option("--vehicle-capacity <vehicleCapacity>", "Vehicle capacity used by the route solver")
     .option("--route-start-time <routeStartTime>", "Route start time as HH:mm, for example 08:00, or team")
     .option("--team <team...>", "Team id; repeatable, replaces the member's teams")
+    .option("--skills <skills>", "Skills, comma-separated, matched against jobs' required skills; replaces them, \"\" removes them")
     .option("--working-hours-json <workingHoursJson>", "Weekly hours as JSON: monday to sunday, each {\"start\":800,\"end\":1800}")
     .option("--working-hours-overrides-json <workingHoursOverridesJson>", "Hours for single days as JSON keyed by YYYYMMDD, for example {\"20261224\":{\"start\":0,\"end\":0}}");
 }
@@ -248,6 +250,7 @@ function memberMutationBody(options: Record<string, string | string[] | boolean 
     vehicleCapacity: options.vehicleCapacity ? Number.parseInt(String(options.vehicleCapacity), 10) : undefined,
     routeStartTime: options.routeStartTime,
     teams: Array.isArray(options.team) ? options.team.map((value) => Number.parseInt(value, 10)).filter((value) => !Number.isNaN(value)) : undefined,
+    skills: typeof options.skills === "string" ? skillList(options.skills) : undefined,
     workingHours: parseJsonOption(typeof options.workingHoursJson === "string" ? options.workingHoursJson : undefined, "working hours"),
     workingHoursOverrides: parseJsonOption(typeof options.workingHoursOverridesJson === "string" ? options.workingHoursOverridesJson : undefined, "working hours overrides")
   };

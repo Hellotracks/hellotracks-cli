@@ -56,6 +56,7 @@ ht forms templates template --format yaml
 ht jobs list --date today
 ht jobs list --date today --unassigned
 ht jobs create --title "Boiler service" --address "Main St 1, Springfield" --external-id WO-1001 --date today --assignee-username alice@example.com
+ht jobs update <job-id> --required-skills "Gas certificate" --todo "Shut off the gas" --todo "Take the old heater away"
 ht jobs sync --file work-orders.csv --upsert-by externalId --dry-run    # then again without --dry-run
 ht jobs export --all-dates --updated-since yesterday --all --output ndjson
 
@@ -102,6 +103,9 @@ ht maps share members places jobs --title "Today" --expires 1d
   Dates in files must be YYYY-MM-DD; the date words only work in options. Jobs deleted in Hellotracks are not brought
   back by a sync: they show up under \`skipped\` (reason \`deleted\`).
 - \`routing optimize\` saves the new order; members and the office see it right away.
+- \`--todo\` and \`--required-skills\` replace the whole list; \`--clear-todos\` or \`--required-skills ""\` removes it. A to-do
+  whose text stays the same keeps its tick; workers tick them in the app. \`routing optimize --solve\` gives a job only
+  to members with all its required skills (\`members update --skills\`).
 - Report files from \`ht reports run\` come as signed links; anyone with a link can download the file until it expires.
 - Classic report types (\`ht reports types\`, \`generate\`, \`recurring\`) still work; prefer \`ht reports catalog\` and \`run\`.
   For a big classic report add \`--background\`.

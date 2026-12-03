@@ -100,6 +100,7 @@ export function renderMemberOverview(member: JsonRecord, options: { verbose?: bo
     `  username: ${scalar(member.username)}  (--username)`,
     `  role: ${scalar(member.role)}  (--role)`,
     `  teams: ${teamSummary(member)}  (--team)`,
+    `  skills: ${Array.isArray(member.skills) && member.skills.length > 0 ? member.skills.map((skill) => scalar(skill)).join(", ") : "-"}  (--skills)`,
     "",
     ...renderWritableFields("Writable Identity", IDENTITY_FIELDS, member),
     "",

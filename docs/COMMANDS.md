@@ -85,6 +85,20 @@ and per network, and refuses throwaway inboxes.
 - `ht profiles list|create|use|doctor`
 - `ht skills install`, `ht update`, `ht commands` (every command; `--json` adds arguments and options)
 
+## Skills, To-dos And Daily Forms
+
+```bash
+ht members update <member-id> --skills "Gas certificate,Electrical"
+ht jobs update <job-id> --required-skills "Gas certificate" --todo "Shut off the gas" --todo "Take the old heater away"
+ht jobs update <job-id> --clear-todos
+ht company update --daily-forms-json '[{"id":"<form template id>","moment":"end"}]' --daily-forms-teams 1,2
+```
+
+`--skills`, `--required-skills` and `--todo` replace the whole list; `""` (or `--clear-todos`) removes it. A to-do
+whose text stays the same keeps its tick; workers tick to-dos in the app, and `ht jobs get --json` shows who ticked
+each line and when. `routing optimize --solve` gives a job only to members with all of its required skills.
+`--daily-forms-json` takes at most one form per moment (`start`, `end`); `--daily-forms-teams ""` asks every worker.
+
 ## Bulk Commands
 
 Bulk commands accept JSON arrays, `{ "items": [...] }`, NDJSON, CSV, and YAML.

@@ -1518,6 +1518,52 @@ test("members create sends the fields create does not save as an update, and upd
   }
 });
 
+test("jobs, members and company send skills, to-dos and daily forms as lists", async () => {
+  const requests: Array<{ method: string; url: string; body: Record<string, unknown> }> = [];
+  const server = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (chunk) => {
+      raw += String(chunk);
+    });
+    req.on("end", () => {
+      const body = raw ? JSON.parse(raw) as Record<string, unknown> : {};
+      requests.push({ method: req.method ?? "", url: req.url ?? "", body });
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ data: { items: [{ id: "job-1", ...body }], member: { id: "member-9", ...body }, company: { name: "Acme", settings: body } }, error: null, meta: {} }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const apiUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const job = await runCli(["--api-url", apiUrl, "--api-key", "secret", "--json", "jobs", "update", "job-1",
+      "--required-skills", "Gas certificate, Electrical", "--todo", "Shut off the gas", "--todo", "Take the old heater away"]);
+    assert.equal(job.exitCode, 0, job.stderr);
+    assert.deepEqual(requests.at(-1)?.body.requiredSkills, ["Gas certificate", "Electrical"]);
+    assert.deepEqual(requests.at(-1)?.body.todos, ["Shut off the gas", "Take the old heater away"]);
+
+    const cleared = await runCli(["--api-url", apiUrl, "--api-key", "secret", "--json", "jobs", "update", "job-1", "--required-skills", "", "--clear-todos"]);
+    assert.equal(cleared.exitCode, 0, cleared.stderr);
+    assert.deepEqual(requests.at(-1)?.body.requiredSkills, []);
+    assert.deepEqual(requests.at(-1)?.body.todos, []);
+
+    const member = await runCli(["--api-url", apiUrl, "--api-key", "secret", "members", "update", "member-9", "--skills", "Electrical,Ladder"]);
+    assert.equal(member.exitCode, 0, member.stderr);
+    assert.deepEqual(requests.at(-1)?.body, { skills: ["Electrical", "Ladder"] });
+    assert.match(member.stdout, /skills: Electrical, Ladder  \(--skills\)/);
+
+    const company = await runCli(["--api-url", apiUrl, "--api-key", "secret", "company", "update",
+      "--daily-forms-json", "[{\"id\":\"form-1\",\"moment\":\"end\"}]", "--daily-forms-teams", "1,2"]);
+    assert.equal(company.exitCode, 0, company.stderr);
+    assert.deepEqual(requests.at(-1)?.body, { dailyForms: [{ id: "form-1", moment: "end" }], dailyFormsTeams: [1, 2] });
+    assert.match(company.stdout, /forms: end: form-1  \(--daily-forms-json\)/);
+    assert.match(company.stdout, /asked: 1, 2  \(--daily-forms-teams\)/);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test("jobs sync reports a job deleted in Hellotracks as skipped, not created", async () => {
   const server = http.createServer((req, res) => {
     let raw = "";

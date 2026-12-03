@@ -29,7 +29,9 @@ export type PublicCompanyMutation = Partial<Record<
   "tripsEnabled" |
   "jobGroupsEnabled" |
   "snoozeNotifications" |
-  "routeCalcIncludeCompany",
+  "routeCalcIncludeCompany" |
+  "dailyForms" |
+  "dailyFormsTeams",
   PublicJson
 >>;
 
@@ -55,6 +57,7 @@ export type PublicMemberMutation = Partial<Record<
   "vehicleCapacity" |
   "routeStartTime" |
   "teams" |
+  "skills" |
   "workingHours" |
   "workingHoursOverrides",
   PublicJson
@@ -92,7 +95,9 @@ export type PublicJobMutation = Partial<Record<
   "priority" |
   "notes" |
   "contact" |
-  "customFields",
+  "customFields" |
+  "requiredSkills" |
+  "todos",
   PublicJson
 >>;
 
