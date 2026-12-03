@@ -91,6 +91,14 @@ function fakeApi(req: IncomingMessage, body: unknown): { status: number; data: u
       { id: "j3", title: "Quote", progress: "unassigned", assignee: {}, timeWindow: { start: "00:00", end: "24:00" } }
     ] } };
   }
+  if (path === "/jobs/j7" && req.method === "GET") {
+    return { status: 200, data: { items: [{ id: "j7", title: "Boiler", progress: "accepted", assignee: { id: "m1", name: "Bo" }, timeWindow: { start: "00:00", end: "24:00" },
+      requiredSkills: ["Gas certificate"],
+      todos: [
+        { id: "t1", text: "Shut off the gas", done: true, doneAt: 1793523000000, doneBy: { id: "m1", name: "Bo" }, doneSource: "app" },
+        { id: "t2", text: "Take the old heater away", done: false }
+      ] }] } };
+  }
   if (path === "/jobs" && req.method === "POST") {
     return { status: 201, data: { items: [{ id: "j9", ...(body as object), progress: "unassigned" }] } };
   }
@@ -482,6 +490,26 @@ test("tools write what the API expects and stop on a read-only connection", asyn
   assert.deepEqual((memberPatch?.body as { teams: number[] }).teams, [1, 2]);
   const unknownTeam = await call("update_members", { members: [{ id: "m2", teams: ["East"] }] });
   assert.match(JSON.stringify(unknownTeam.data.failed), /No team named \\"East\\"/);
+
+  // Skills and to-dos go to the API as lists, and a job shows its to-dos with who ticked them.
+  await call("update_jobs", { jobs: [{ id: "j1", requiredSkills: ["Gas certificate"], todos: ["Shut off the gas", "Take the old heater away"] }] });
+  const skillsPatch = calls.filter((entry) => entry.method === "PATCH" && entry.path === "/v1/jobs").at(-1);
+  assert.deepEqual((skillsPatch?.body as { jobs: Record<string, unknown> }).jobs.j1,
+    { requiredSkills: ["Gas certificate"], todos: ["Shut off the gas", "Take the old heater away"] });
+  const boiler = await call("get_job", { id: "j7" });
+  assert.deepEqual(boiler.data.requiredSkills, ["Gas certificate"]);
+  assert.deepEqual(boiler.data.todos, [
+    { text: "Shut off the gas", done: true, doneBy: "Bo", doneAt: "2026-11-01T08:50:00.000Z" },
+    { text: "Take the old heater away", done: false }
+  ]);
+  await call("update_members", { members: [{ id: "m2", skills: ["Electrical"] }] });
+  const skillPatch = calls.filter((entry) => entry.method === "PATCH" && entry.path === "/v1/members/m2").at(-1);
+  assert.deepEqual((skillPatch?.body as { skills: string[] }).skills, ["Electrical"]);
+
+  // The daily forms take the form template's id and team names become numbers.
+  await call("update_company", { dailyForms: [{ formId: "f1", moment: "end" }], dailyFormsTeams: ["South"] });
+  const companyPatch = calls.filter((entry) => entry.method === "PATCH" && entry.path === "/v1/company").at(-1);
+  assert.deepEqual(companyPatch?.body, { dailyForms: [{ id: "f1", moment: "end" }], dailyFormsTeams: [2] });
 
   // A report run waits for its files.
   const report = await call("run_report", { report: "timesheet", period: "lastWeek", formats: ["xlsx"] });

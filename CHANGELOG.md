@@ -10,6 +10,8 @@
 - `jobs create|update --required-skills`, `--todo` and `--clear-todos`, `members create|update --skills`, and
   `company update --daily-forms-json` and `--daily-forms-teams`. `members get` shows the skills and `company show`
   the daily forms. To-dos need a runtime newer than 4.2.2.150.
+- MCP server: jobs take required skills and to-dos, and `get_job` shows the to-dos with who ticked them; members take
+  skills; `get_company` and `update_company` show and set the daily forms.
 
 ### Changed
 

@@ -9,7 +9,7 @@ import {
   updateJobAction
 } from "@hellotracks/ht-core/actions/index.js";
 import { z } from "zod";
-import { DATE, HHMM, clean, each, given, ids, iso, type Json, type ToolContext, type Tools, limitInput, limitOf } from "./kit.js";
+import { DATE, HHMM, clean, each, given, ids, iso, stringAt, type Json, type ToolContext, type Tools, limitInput, limitOf } from "./kit.js";
 
 const PROGRESS = z.enum(["unassigned", "scheduled", "accepted", "in_progress", "success", "failed"]);
 
@@ -30,6 +30,8 @@ const jobFields = {
   contactPhone: z.string().optional(),
   contactEmail: z.string().email().optional(),
   customFields: z.record(z.string(), z.string()).optional().describe("The job's custom fields; replaces all of them."),
+  requiredSkills: z.array(z.string().max(100)).max(50).optional().describe("Skills the person doing it must have, e.g. [\"Gas certificate\"]; optimize_route gives the job only to people with all of them. Replaces them; [] removes them."),
+  todos: z.array(z.string().max(500)).max(100).optional().describe("To-do lines the worker ticks one by one in the app. Replaces the whole list, in this order; a line with unchanged text keeps its tick; [] removes them."),
   externalId: z.string().optional().describe("Your own id, e.g. an order number. Creating a job with an externalId that exists updates that job, so a retry is safe.")
 };
 
@@ -68,13 +70,14 @@ export function registerJobTools(tools: Tools): void {
 
   tools.add("get_job", {
     title: "Get job",
-    description: "One job with everything: address, location, time window, on-site minutes, assignee, progress and timestamps, contact, notes, custom fields and its customer arrival link.",
+    description: "One job with everything: address, location, time window, on-site minutes, assignee, progress and timestamps, contact, notes, custom fields, required skills, its to-dos with who ticked them, and its customer arrival link.",
     effect: "read",
     input: { id: z.string().describe("Job id.") }
   }, async ({ id }, { context }) => {
     const job = await getJobAction(context, id);
     return clean({
       ...compactJob(job), placeId: job.placeId, contact: job.contact, notes: job.notes, customFields: job.customFields, location: job.location,
+      requiredSkills: job.requiredSkills, todos: todoRows(job.todos),
       createdAt: iso(job.createdAt), completedAt: iso(job.completedAt), etaUrl: job.etaUrl
     });
   });
@@ -93,7 +96,7 @@ export function registerJobTools(tools: Tools): void {
 
   tools.add("update_jobs", {
     title: "Update jobs",
-    description: "Change existing jobs (up to 50): assign or unassign (assigneeId \"\"), move to another day, change the time window, address, on-site time, priority, contact, notes or custom fields. Only the fields given change.",
+    description: "Change existing jobs (up to 50): assign or unassign (assigneeId \"\"), move to another day, change the time window, address, on-site time, priority, contact, notes, custom fields, required skills or to-dos. Only the fields given change.",
     effect: "change",
     input: { jobs: z.array(z.object({ id: z.string().describe("Job id."), ...partial(jobFields) })).min(1).max(50) }
   }, async ({ jobs }, ctx) => {
@@ -148,6 +151,8 @@ async function jobBody(job: JobInput, { day }: ToolContext): Promise<Json> {
     notes: job.notes,
     externalId: job.externalId,
     customFields: job.customFields,
+    requiredSkills: job.requiredSkills,
+    todos: job.todos,
     date: job.date === undefined ? undefined : job.date === "" ? "" : await day(job.date),
     onSiteDurationSeconds: job.onSiteMinutes === undefined ? undefined : job.onSiteMinutes * 60
   });
@@ -161,6 +166,17 @@ async function jobBody(job: JobInput, { day }: ToolContext): Promise<Json> {
     body.contact = given({ name: job.contactName, phone: job.contactPhone, email: job.contactEmail });
   }
   return body;
+}
+
+/** The job's to-dos, short: the line, and who ticked it when once it's done. */
+function todoRows(todos: unknown): Json[] | undefined {
+  if (!Array.isArray(todos)) return undefined;
+  return (todos as Json[]).map((todo) => clean({
+    text: todo.text,
+    done: todo.done === true,
+    doneBy: todo.done === true ? stringAt(todo, ["doneBy", "name"]) || undefined : undefined,
+    doneAt: todo.done === true ? iso(todo.doneAt) : undefined
+  }));
 }
 
 function partial<T extends Record<string, z.ZodTypeAny>>(shape: T): { [K in keyof T]: z.ZodOptional<T[K]> } {

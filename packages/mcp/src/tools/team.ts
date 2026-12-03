@@ -45,6 +45,7 @@ const memberFields = {
   phone: z.string().max(30).optional().describe("Mobile number with country code, e.g. +14155550123."),
   role: ROLE.optional(),
   teams: TEAMS.optional(),
+  skills: z.array(z.string().max(100)).max(50).optional().describe("What they can do, e.g. [\"Gas certificate\", \"Electrical\"]; optimize_route gives them only jobs whose required skills they all have. Replaces them; [] removes them."),
   workDays: z.array(z.enum(WEEKDAYS)).optional().describe("Days they work. Default monday to friday when start and end are given."),
   start: HHMM.optional().describe("Start of their working day, HH:mm."),
   end: HHMM.optional().describe("End of their working day, HH:mm."),
@@ -71,7 +72,8 @@ export function registerTeamTools(tools: Tools): void {
       timezone: await timeZone(),
       today: await day("today"),
       teams: teamList(company),
-      settings: pick((company.settings ?? {}) as Json, Object.keys(SETTINGS))
+      settings: pick((company.settings ?? {}) as Json, Object.keys(SETTINGS)),
+      dailyForms: dailyForms(company)
     });
   });
 
@@ -84,9 +86,22 @@ export function registerTeamTools(tools: Tools): void {
       address: z.string().max(300).optional(),
       phone: z.string().max(30).optional(),
       email: z.string().email().optional(),
-      ...Object.fromEntries(Object.entries(SETTINGS).map(([key, description]) => [key, z.boolean().optional().describe(description)]))
+      ...Object.fromEntries(Object.entries(SETTINGS).map(([key, description]) => [key, z.boolean().optional().describe(description)])),
+      dailyForms: z.array(z.object({
+        formId: z.string().describe("Form template id, from find_forms."),
+        moment: z.enum(["start", "end"]).describe("start: sent when the worker starts the day; end: when they end it. They get a reminder 15 minutes before their working hours end.")
+      })).max(2).optional().describe("The start and end of day forms workers send, at most one per moment. Replaces them; [] asks for none."),
+      dailyFormsTeams: TEAMS.optional().describe("Teams asked for the daily forms (names or numbers, from get_company); [] asks every worker. Admins are never asked.")
     }
-  }, async (args, { context }) => pick(await updateCompanyAction(context, given(args as Json)), ["name", "address", "phone", "email", ...Object.keys(SETTINGS)]));
+  }, async ({ dailyForms: forms, dailyFormsTeams, ...args }, { context }) => {
+    const body = given({
+      ...args,
+      dailyForms: forms?.map((form) => ({ id: form.formId, moment: form.moment })),
+      dailyFormsTeams: dailyFormsTeams ? await teamNumbers(context, dailyFormsTeams) : undefined
+    } as Json);
+    const company = await updateCompanyAction(context, body);
+    return clean({ ...pick(company, ["name", "address", "phone", "email"]), ...pick((company.settings ?? {}) as Json, Object.keys(SETTINGS)), dailyForms: dailyForms(company) });
+  });
 
   tools.add("get_team_status", {
     title: "Get team status",
@@ -183,7 +198,7 @@ export function registerTeamTools(tools: Tools): void {
 
   tools.add("update_members", {
     title: "Update members",
-    description: "Change people's name, contact, role, teams, working hours, route start time, vehicle or app language. Only the fields given change.",
+    description: "Change people's name, contact, role, teams, skills, working hours, route start time, vehicle or app language. Only the fields given change.",
     effect: "change",
     input: { members: z.array(z.object({ id: z.string().describe("Member id."), ...memberFields })).min(1).max(50) }
   }, async ({ members }, { context }) => {
@@ -211,6 +226,7 @@ async function memberBody(context: CommandContext, person: MemberInput): Promise
     phone: person.phone,
     role: person.role,
     teams: person.teams ? await teamNumbers(context, person.teams) : undefined,
+    skills: person.skills,
     workingHours: weekHours(person.workDays, person.start, person.end),
     routeStartTime: person.routeStartTime,
     travelMode: person.travelMode,
@@ -237,6 +253,19 @@ async function teamNumbers(context: CommandContext, teams: Array<string | number
   });
 }
 
+/** The company's daily forms and who is asked for them, as get_company shows them; nothing when it asks for none. */
+function dailyForms(company: Json): Json | undefined {
+  const settings = (company.settings ?? {}) as Json;
+  const forms = Array.isArray(settings.dailyForms) ? settings.dailyForms as Json[] : [];
+  if (forms.length === 0) return undefined;
+  const teams = teamList(company);
+  const asked = Array.isArray(settings.dailyFormsTeams) ? settings.dailyFormsTeams as unknown[] : [];
+  return {
+    forms: forms.map((form) => clean({ formId: form.id, title: form.title, moment: form.moment })),
+    askedTeams: asked.length > 0 ? asked.map((team) => teams.find((entry) => entry.id === Number(team))?.name || `Team ${team}`) : "all workers"
+  };
+}
+
 function teamList(company: Json): Array<{ id: number; name: string; }> {
   return (Array.isArray(company.teamsConfig) ? company.teamsConfig as Json[] : [])
     .map((entry) => ({ id: Number(entry.id), name: String(entry.name ?? "") }))
@@ -248,7 +277,7 @@ function memberRow(member: Json): Json {
   const ts = Number(location.ts ?? 0);
   const hours = member.workingHours && typeof member.workingHours === "object" ? member.workingHours as Json : undefined;
   return clean({
-    ...pick(member, ["id", "name", "username", "email", "phone", "role", "teams", "travelMode", "vehicleCapacity", "routeStartTime", "language", "timezone"]),
+    ...pick(member, ["id", "name", "username", "email", "phone", "role", "teams", "skills", "travelMode", "vehicleCapacity", "routeStartTime", "language", "timezone"]),
     workingHours: hours ? clean(Object.fromEntries(WEEKDAYS.map((day) => [day, formatHours(hours[day])]))) : undefined,
     lastSeen: ts > 0 ? ago(Date.now() - ts) : "never",
     position: ts > 0 ? { lat: location.lat, lng: location.lng } : undefined
